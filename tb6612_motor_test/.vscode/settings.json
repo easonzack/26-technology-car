@@ -1,0 +1,4 @@
+{
+    // Keil 的位寻址和寄存器语义由 C251 编译器检查。
+    "C_Cpp.errorSquiggles": "disabled"
+}

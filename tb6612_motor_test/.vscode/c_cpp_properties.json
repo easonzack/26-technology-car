@@ -1,0 +1,25 @@
+{
+    "configurations": [
+        {
+            "name": "Keil C251 (STC32G12K128)",
+            "compilerPath": "",
+            "intelliSenseMode": "windows-msvc-x86",
+            "cStandard": "c99",
+            "includePath": [
+                "${workspaceFolder}",
+                "${env:LOCALAPPDATA}/Keil_v5/C251/INC/STC",
+                "${env:LOCALAPPDATA}/Keil_v5/C251/INC"
+            ],
+            "defines": [
+                "__C251__=560",
+                "sfr=volatile unsigned char",
+                "sbit=volatile unsigned char",
+                "far=",
+                "huge=",
+                "xdata=",
+                "reentrant="
+            ]
+        }
+    ],
+    "version": 4
+}

@@ -1,0 +1,26 @@
+# Keil 和 CCS 生成的构建目录
+[Oo]bjects/
+[Ll]istings/
+/26智能车/Debug/
+/26智能车/Release/
+
+# 编译输出和日志
+*.hex
+*.obj
+*.o
+*.out
+*.exe
+*.elf
+*.crf
+*.lst
+*.map
+*.lnp
+*.log
+*.build_log.htm
+
+# 本机编辑器状态
+*.uvgui.*
+*.uvopt
+*.uvoptx
+Thumbs.db
+.DS_Store
