@@ -61,3 +61,9 @@
 - 循迹主程序用 T4 提供 1 ms 节拍，T2 供 UART1 使用（P3.0/P3.1，115200）。
 
 - 2026-12-15 初次工程已启用 P0.0 / PWMB CH5 控制 Skywalker V2 风扇电调，沿用独立测试工程 50 Hz、1100 至 1940 µs 映射，35% 对应 1394 µs。车轮使用独立 PWMA。
+
+- 2026-12-16 初次工程移除负压风扇电调控制，P0.0 / PWMB CH5 不再由主固件配置。保留独立风扇测试工程。
+
+- 2026-12-16 初次工程_原版循迹 无风扇，输出 Objects/smartcar_track.hex。
+
+- 2026-12-17 定圆负压测试为独立 Keil 工程，沿用原版循迹车轮引脚及速度环，风扇沿用 P0.0 / PWMB CH5。在 SYSTEM/car_config.h 用 CAR_FAN_ENABLE 选 0 或 1，重新编译后烧录 Objects/circle_test.hex。

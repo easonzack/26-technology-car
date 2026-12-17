@@ -389,16 +389,6 @@
               <FileType>1</FileType>
               <FilePath>.\BSP\grayscale.c</FilePath>
             </File>
-            <File>
-              <FileName>fan_esc.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>.\BSP\fan_esc.h</FilePath>
-            </File>
-            <File>
-              <FileName>fan_esc.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\BSP\fan_esc.c</FilePath>
-            </File>
           </Files>
         </Group>
         <Group>

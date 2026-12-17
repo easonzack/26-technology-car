@@ -3,12 +3,14 @@
 #include "encoder.h"
 #include "grayscale.h"
 #include "motor.h"
-#include "fan_esc.h"
 #include "line_pd.h"
 #include "wheel_pi.h"
 
 static unsigned char phase, frame, running, start_frames;
 static unsigned int left_pwm, right_pwm;
+static unsigned int line_frames, lost_frames;
+static int left_ref, right_ref; /* 实际送给速度环的目标，单位 mm/s。 */
+static signed char last_turn; /* 最近一次非零纠偏方向，左为 -1，右为 1。 */
 static WheelPI left_pi, right_pi;
 
 #if CAR_UART_REPORT
@@ -21,7 +23,6 @@ unsigned char car_report_ready;
 void Car_Init(void)
 {
     Motor_Init();
-    FanEsc_Init();
     Encoder_Init();
     (void)Grayscale_Init();
 }
@@ -35,46 +36,45 @@ static int WheelSpeed(const EncoderSample *sample, unsigned char forward)
     return sample->direction == forward ? (int)speed : -(int)speed;
 }
 
-/* 每 10 ms 调用。等待时车轮停转，灰度和编码器继续采样。 */
+/* 每 10 ms 判断一次。全白时沿上次纠偏的方向找线。 */
 static unsigned char ReadyToDrive(void)
 {
-    /* 以灰度帧为单位，首个有效帧从 0 开始。发车后计数饱和。 */
-    static unsigned int elapsed, lost;
-
-    if (frame == 0xFFU || lost >= CAR_FAN_HOLD_MS / 10U) {
-        FanEsc_SetPulse(CAR_FAN_IDLE_US);
-        elapsed = 0U;
-        lost = 0U;
-        if (frame == 0xFFU) return 0U;
-    }
-
-    if (!frame) {
-        /* 开风扇前必须连续见线。开风扇后，丢线只暂停车轮。 */
-        if (elapsed <= CAR_FAN_DELAY_MS / 10U) {
-            elapsed = 0U;
+    if (frame && frame != 0xFFU) {
+        lost_frames = 0U;
+        if (line_frames < CAR_START_DELAY_MS / 10U) {
+            ++line_frames;
             return 0U;
         }
-        ++lost;
-    } else {
-        lost = 0U;
+        return 1U;
     }
 
-    if (elapsed == CAR_FAN_DELAY_MS / 10U) {
-        FanEsc_SetPulse(CAR_FAN_PULSE_US(CAR_FAN_START_PCT));
+    if (!frame && running && lost_frames < CAR_SEARCH_TIMEOUT_MS / 10U) {
+        ++lost_frames;
+        /* 短暂全白时保持上次目标，确认丢线后才要求有方向。 */
+        if (lost_frames < CAR_WHITE_CONFIRM_FRAMES || last_turn) return 1U;
     }
-    if (elapsed < CAR_FAN_DELAY_MS / 10U + CAR_FAN_SPINUP_MS / 10U) {
-        ++elapsed;
-        return 0U;
-    }
-    /* 预转结束后降到运行油门。短暂全白停轮时也维持此油门。 */
-    FanEsc_SetPulse(CAR_FAN_PULSE_US(CAR_FAN_RUN_PCT));
-    return frame;
+
+    /* 全黑、起步前丢线、没有可用方向或找线超时，都清除发车资格。 */
+    line_frames = 0U;
+    lost_frames = 0U;
+    last_turn = 0;
+    return 0U;
+}
+
+/* 每轮独立限制目标变化，停车仍直接切断输出。 */
+static int StepTarget(int current, int goal)
+{
+    int change = goal - current;
+    if (change > CAR_TARGET_STEP) return current + CAR_TARGET_STEP;
+    if (change < -CAR_TARGET_STEP) return current - CAR_TARGET_STEP;
+    return goal;
 }
 
 static void UpdateWheels(void)
 {
     EncoderSample left, right;
-    int correction;
+    int correction, diff, inner_target, outer_target;
+    unsigned char was_searching = lost_frames != 0U;
     int left_target = CAR_BASE_SPEED;
     int right_target = CAR_BASE_SPEED;
 
@@ -99,21 +99,44 @@ static void UpdateWheels(void)
         running = 0U;
         return;
     }
-    if (!running) start_frames = CAR_START_FRAMES;
-    /* 黑线偏右时减右轮，偏左时减左轮。重新见黑时跳过微分项。 */
-    correction = LinePD_Update(frame, running);
-    if (correction > CAR_BASE_SPEED) correction = CAR_BASE_SPEED;
-    if (correction < -CAR_BASE_SPEED) correction = -CAR_BASE_SPEED;
-    if (correction > 0) right_target -= correction;
-    if (correction < 0) left_target += correction;
+    if (!running) {
+        start_frames = CAR_START_FRAMES;
+        left_ref = right_ref = CAR_BASE_SPEED;
+    }
+    if (lost_frames >= CAR_WHITE_CONFIRM_FRAMES) {
+        /* 两轮都向前，内轮慢、外轮快。 */
+        left_target = last_turn < 0 ? CAR_SEARCH_INNER_SPEED : CAR_SEARCH_OUTER_SPEED;
+        right_target = last_turn > 0 ? CAR_SEARCH_INNER_SPEED : CAR_SEARCH_OUTER_SPEED;
+    } else if (frame) {
+        /* 找回黑线的首帧跳过微分项，轮速 PI 保留上次输出。 */
+        correction = LinePD_Update(frame, running && !was_searching);
+        if (correction) {
+            last_turn = correction < 0 ? -1 : 1;
+            diff = correction < 0 ? -correction : correction;
+
+            /* 内轮先从基准速度减，达到下限后由外轮补足剩余差速。 */
+            inner_target = CAR_BASE_SPEED - diff;
+            if (inner_target < CAR_MIN_INNER_SPEED) inner_target = CAR_MIN_INNER_SPEED;
+            outer_target = inner_target + diff;
+
+            left_target = last_turn < 0 ? inner_target : outer_target;
+            right_target = last_turn > 0 ? inner_target : outer_target;
+        }
+    }
+
+    /* 全白确认期间冻结目标，速度环继续运行。找线和回线也限制变化。 */
+    if (frame || lost_frames >= CAR_WHITE_CONFIRM_FRAMES) {
+        left_ref = StepTarget(left_ref, left_target);
+        right_ref = StepTarget(right_ref, right_target);
+    }
 
     /* 起转时两轮保持固定 PWM，之后各轮独立判断自己的 DIR 和计数。 */
     if (start_frames || left.stable || !left.pulses) {
-        left_pwm = WheelPI_Update(&left_pi, left_target - WheelSpeed(&left, CAR_LEFT_FORWARD_DIR),
+        left_pwm = WheelPI_Update(&left_pi, left_ref - WheelSpeed(&left, CAR_LEFT_FORWARD_DIR),
                                   CAR_LEFT_START_PWM, start_frames != 0U);
     }
     if (start_frames || right.stable || !right.pulses) {
-        right_pwm = WheelPI_Update(&right_pi, right_target - WheelSpeed(&right, CAR_RIGHT_FORWARD_DIR),
+        right_pwm = WheelPI_Update(&right_pi, right_ref - WheelSpeed(&right, CAR_RIGHT_FORWARD_DIR),
                                    CAR_RIGHT_START_PWM, start_frames != 0U);
     }
     Motor_Apply(CAR_DUTY_TICKS(left_pwm), CAR_DUTY_TICKS(right_pwm));

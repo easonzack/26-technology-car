@@ -1,11 +1,25 @@
-#include <STC32G.H>
+#ifndef PWM_TEST_SETTINGS_H
+#define PWM_TEST_SETTINGS_H
+
 #define SYSCLK_HZ 35000000UL
-#define CAR_PWM_TICKS (SYSCLK_HZ / 20000UL) /* 保持 20 kHz 硬件 PWM。 */
-#define PWM_FULL_SCALE 1000U               /* 串口占空比满量程，500 即 50%。 */
+#define CAR_PWM_TICKS (SYSCLK_HZ / 20000UL)
+#define PWM_FULL_SCALE 1000U
 #define WHEEL_INPUT_MASK 0x0FU
-#define WHEEL_PWM_ENABLE_MASK 5U
-#define DEFAULT_LEFT 650U
-#define DEFAULT_RIGHT 500U
-#define SAMPLE_MS 500U
-#define SAMPLE_COUNT 8U                    /* 每次运行 4 秒后自动停车。 */
-#define AVERAGE_COUNT 4U                    /* 后 4 个窗口用于计算平均轮速。 */
+#define WHEEL_PWM_ENABLE_MASK 0x05U
+
+/* PWM 单位为千分比，时间单位为毫秒。 */
+#define WAIT_MS 2000U
+#define START_PWM 650U
+#define START_MS 120U
+#define STRAIGHT_PWM 550U
+#define TURN_INNER_PWM 500U
+#define TURN_OUTER_PWM 650U
+#define STRAIGHT_IN_MS 680U
+#define TURN_MS 800U
+#define STRAIGHT_OUT_MS 600U
+
+#if START_PWM > PWM_FULL_SCALE || STRAIGHT_PWM > PWM_FULL_SCALE || TURN_OUTER_PWM > PWM_FULL_SCALE || TURN_INNER_PWM >= TURN_OUTER_PWM
+#error Invalid motor PWM
+#endif
+
+#endif

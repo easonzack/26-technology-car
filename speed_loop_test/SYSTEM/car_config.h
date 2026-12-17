@@ -2,8 +2,8 @@
 #define CAR_CONFIG_H
 
 /* 调车先看这几项。速度用 mm/s，PWM 用 0～1000。 */
-#define CAR_BASE_SPEED 3000          /* 低档时左右轮目标速度，300 即 0.30 m/s。 */
-#define CAR_STEP_SPEED 4200 /* 高档目标速度，550 即 0.55 m/s。 */
+#define CAR_BASE_SPEED 500          /* 低档时左右轮目标速度，300 即 0.30 m/s。 */
+#define CAR_STEP_SPEED 1500 /* 高档目标速度，550 即 0.55 m/s。 */
 #define CAR_LEFT_START_PWM 600U     /* 左轮从静止启动的试跑值。 */
 #define CAR_RIGHT_START_PWM 600U    /* 右轮从静止启动的试跑值。 */
 #define CAR_START_FRAMES 10U        /* 起转阶段保持 5 个 10 ms 周期，共 50 ms。 */
